@@ -1,27 +1,29 @@
 {
-    "name": "chat_module",
-    "version": "1.0.0",
-    "description": "Chat module for Logos",
-    "author": "Logos Core Team",
-    "type": "core",
-    "category": "chat",
-    "main": "chat_module_plugin",
-    "dependencies": [],
-    "include": [
-        "liblogoschat.so",
-        "liblogoschat.dylib",
-        "liblogoschat.dll"
-    ],
-    "capabilities": [],
-    "nix": {
-        "external_libraries": [
-            {
-                "name": "chat",
-                "build_command": "true"
-            }
-        ],
-        "cmake": {
-            "extra_include_dirs": ["lib"]
-        }
+  "name": "chat_module",
+  "version": "0.1.0",
+  "description": "E2E-encrypted chat module wrapping libchat, backed by delivery_module",
+  "author": "Logos Core Team",
+  "type": "core",
+  "interface": "c-ffi",
+  "category": "messaging",
+  "main": "chat_module_plugin",
+  "dependencies": ["delivery_module"],
+  "include": [],
+  "capabilities": [],
+
+  "codegen": {
+    "c_header": "include/chat_module.h"
+  },
+
+  "nix": {
+    "external_libraries": [],
+    "packages": {
+      "build": ["cargo", "rustc"],
+      "runtime": []
+    },
+    "cmake": {
+      "find_packages": [],
+      "extra_include_dirs": ["include", "lib"]
     }
+  }
 }
