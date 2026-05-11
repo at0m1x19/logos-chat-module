@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [master, main]
   push:
-    branches: [master, main]
+    branches: [master, main, "debug/**"]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -68,6 +68,16 @@ jobs:
           nix build -L .#install-portable
           echo "LOGOS_MODULES_DIR=$PWD/result/modules" >> $GITHUB_ENV
 
+      - name: Build test_basic_module_cpp (Track B bisect)
+        # Builds the bisect plugin from logos-test-modules and exposes
+        # its install-portable modules dir to test_qro_bisect.py via
+        # LOGOSCORE_TEST_MODULES_DIR. Pinned to a recent rev; the
+        # module is stable so any tip-of-master is fine.
+        run: |
+          nix build -L --out-link /tmp/test-basic-module-cpp \
+            "github:logos-co/logos-test-modules#packages.x86_64-linux.test_basic_module_cpp.install-portable"
+          echo "LOGOSCORE_TEST_MODULES_DIR=/tmp/test-basic-module-cpp/modules" >> $GITHUB_ENV
+
       - name: Checkout logoscore-py and build smoke image
         run: |
           git clone https://github.com/logos-co/logos-logoscore-py.git /tmp/logoscore-py
@@ -106,24 +116,28 @@ jobs:
           cd tests/e2e
           pip install -r requirements.txt
 
-      - name: Run e2e tests
+      - name: Run e2e tests (Track B bisect only)
+        # DEBUG: on this branch run only the QRO bisect test, NOT the
+        # full chat-module e2e suite. test_qro_bisect.py loads
+        # test_basic_module_cpp (no init_callback, no re-entrant emit)
+        # and calls returnTrue with a 8s hard timeout. If THIS hangs,
+        # the bug is in pure QRO transport, not chat-module specifics.
         run: |
           mkdir -p ${{ runner.temp }}/e2e-logs
           cd tests/e2e
-          pytest -v --maxfail=1
+          pytest -v test_qro_bisect.py
         env:
           E2E_LOG_DIR: ${{ runner.temp }}/e2e-logs
-          # Forward host-CLI stderr + daemon container logs into pytest output.
-          # logoscore-py's `_proc.run_json` deliberately does NOT forward stdout
-          # (issue-token tokens would leak through), so a CLI failure carrying
-          # a JSON-encoded error code only surfaces via LogoscoreError.code.
           LOGOSCORE_PY_FORWARD_OUTPUT: "1"
 
       - name: Collect docker container logs on failure
         if: failure()
         run: |
           mkdir -p ${{ runner.temp }}/e2e-logs
-          for c in $(docker ps -a --filter "name=logoscore-saro" --filter "name=logoscore-raya" --filter "name=nwaku-bootstrap" -q); do
+          # Bisect uses a generic logoscore-bisect-* container name;
+          # also keep the chat-module names so the original e2e step
+          # still gets coverage if someone unsticks this branch later.
+          for c in $(docker ps -a --filter "name=logoscore-bisect" --filter "name=logoscore-saro" --filter "name=logoscore-raya" --filter "name=nwaku-bootstrap" -q); do
             name=$(docker inspect --format '{{.Name}}' "$c" | tr -d '/')
             docker logs "$c" > "${{ runner.temp }}/e2e-logs/${name}.log" 2>&1 || true
           done
