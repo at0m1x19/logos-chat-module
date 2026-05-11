@@ -69,13 +69,12 @@ jobs:
           echo "LOGOS_MODULES_DIR=$PWD/result/modules" >> $GITHUB_ENV
 
       - name: Build test_basic_module_cpp (Track B bisect)
-        # Builds the bisect plugin from logos-test-modules and exposes
-        # its install-portable modules dir to test_qro_bisect.py via
-        # LOGOSCORE_TEST_MODULES_DIR. Pinned to a recent rev; the
-        # module is stable so any tip-of-master is fine.
+        # Builds the bisect plugin from logos-test-modules. Flake attr
+        # path follows logoscore-py's docker_smoke conftest.py convention:
+        # `modules.<system>.<name>.install-portable` (NOT under `packages.`).
         run: |
           nix build -L --out-link /tmp/test-basic-module-cpp \
-            "github:logos-co/logos-test-modules#packages.x86_64-linux.test_basic_module_cpp.install-portable"
+            "github:logos-co/logos-test-modules#modules.x86_64-linux.test_basic_module_cpp.install-portable"
           echo "LOGOSCORE_TEST_MODULES_DIR=/tmp/test-basic-module-cpp/modules" >> $GITHUB_ENV
 
       - name: Checkout logoscore-py and build smoke image
