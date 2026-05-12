@@ -3,6 +3,8 @@
 #include <cstring>
 #include <chrono>
 #include <nlohmann/json.hpp>
+#include <QCoreApplication>
+#include <QMetaObject>
 
 static std::string isoTimestamp()
 {
@@ -51,7 +53,25 @@ void ChatModuleImpl::init_callback(int callerRet, const char* msg, size_t len, v
     ev["message"] = message;
     ev["timestamp"] = isoTimestamp();
 
-    impl->emitEvent("chatInitResult", ev.dump());
+    // Defer emitEvent until the current synchronous stack unwinds.
+    // init_callback is invoked synchronously from inside chat_new() — which
+    // is itself called synchronously from initChat() — which runs inside
+    // QRO's method dispatch. The caller (daemon's core_service) holds a
+    // nested QEventLoop via QRemoteObjectPendingCall::waitForFinished.
+    // Emitting events synchronously here (re-entrantly from inside that
+    // nested loop) reorders QRO reply events so the reply for initChat
+    // never reaches the waiter — causing the 20s timeout described in
+    // daemon-rpc-investigation-handoff.md.
+    //
+    // Posting the emit through QCoreApplication's event loop with
+    // Qt::QueuedConnection makes it fire after the current QRO dispatch
+    // stack has fully unwound, restoring normal reply-event ordering.
+    const std::string payload = ev.dump();
+    QMetaObject::invokeMethod(
+        QCoreApplication::instance(),
+        [impl, payload]() { impl->emitEvent("chatInitResult", payload); },
+        Qt::QueuedConnection
+    );
 }
 
 void ChatModuleImpl::start_callback(int callerRet, const char* msg, size_t len, void* userData)
