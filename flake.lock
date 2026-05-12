@@ -103,22 +103,22 @@
       "inputs": {
         "logos-nix": "logos-nix",
         "nixpkgs": [
-          "logos-module-builder",
           "logos-cpp-sdk",
           "logos-nix",
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1776101366,
-        "narHash": "sha256-HxkzOs2xv0grkNAJMBLXKDjVl8Z+z3YFn+sC4eFKy/8=",
-        "owner": "logos-co",
+        "lastModified": 1778534804,
+        "narHash": "sha256-kDqbaAoAhKPFS/KeboMMUKbRjdUUSLhcWE9rNTu786c=",
+        "owner": "at0m1x19",
         "repo": "logos-cpp-sdk",
-        "rev": "1468180b2567f4c59346bb94f74951e76341f5c5",
+        "rev": "1f90ffa5636daf6f71a135a9bf186bd9556461e0",
         "type": "github"
       },
       "original": {
-        "owner": "logos-co",
+        "owner": "at0m1x19",
+        "ref": "debug/qro-instrumentation",
         "repo": "logos-cpp-sdk",
         "type": "github"
       }
@@ -281,7 +281,9 @@
     },
     "logos-module-builder": {
       "inputs": {
-        "logos-cpp-sdk": "logos-cpp-sdk",
+        "logos-cpp-sdk": [
+          "logos-cpp-sdk"
+        ],
         "logos-module": "logos-module",
         "logos-nix": "logos-nix_3",
         "logos-plugin-core": "logos-plugin-core",
@@ -444,11 +446,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1773955630,
-        "narHash": "sha256-KqzMoWYIVp2xMgphs7v02T/BE54RKMFxpdC2duhJKG0=",
+        "lastModified": 1774455309,
+        "narHash": "sha256-3AN7aFnArdysrbQQ2UskWzjNSFADb4hDCsnx69Fa0ng=",
         "owner": "logos-co",
         "repo": "logos-nix",
-        "rev": "0e9e6d66ab8eb34f59e45ed448f7dc29130feb88",
+        "rev": "e637a1f5e871244d1c2df1e3c52a067f2eb406f2",
         "type": "github"
       },
       "original": {
@@ -2777,6 +2779,7 @@
     "root": {
       "inputs": {
         "logos-chat": "logos-chat",
+        "logos-cpp-sdk": "logos-cpp-sdk",
         "logos-module-builder": "logos-module-builder",
         "nix-bundle-lgx": "nix-bundle-lgx_4"
       }
