@@ -2,9 +2,42 @@
 #include <cstdio>
 #include <cstring>
 #include <chrono>
+#include <string>
+#include <utility>
 #include <nlohmann/json.hpp>
 #include <QCoreApplication>
 #include <QMetaObject>
+
+namespace {
+// Post an emitEvent call through QCoreApplication's event loop so it
+// fires after the current synchronous stack unwinds.
+//
+// Why: every libchat callback (init/start/stop/destroy/get_id/...) is
+// invoked synchronously from inside the libchat C API call (e.g.
+// chat_new, chat_start), which is itself invoked synchronously from a
+// LOGOS_METHOD on ChatModuleImpl. The caller (daemon's core_service)
+// holds a nested QEventLoop via QRemoteObjectPendingCall::waitForFinished.
+//
+// Emitting events directly from the callback re-enters Qt event-loop
+// semantics from inside that nested loop, reordering QRO reply events
+// so the reply for the original LOGOS_METHOD never reaches the waiter
+// — manifesting as a 20s timeout (exit 4). Deferring via QueuedConnection
+// makes the emit fire after the QRO dispatch stack has fully unwound,
+// restoring normal reply-event ordering.
+//
+// See daemon-rpc-investigation-handoff.md for the full reproduction and
+// instrumentation evidence.
+void deferredEmit(ChatModuleImpl* impl, const char* eventName, std::string payload)
+{
+    QMetaObject::invokeMethod(
+        QCoreApplication::instance(),
+        [impl, name = std::string(eventName), payload = std::move(payload)]() {
+            impl->emitEvent(name, payload);
+        },
+        Qt::QueuedConnection
+    );
+}
+}  // namespace
 
 static std::string isoTimestamp()
 {
@@ -53,25 +86,7 @@ void ChatModuleImpl::init_callback(int callerRet, const char* msg, size_t len, v
     ev["message"] = message;
     ev["timestamp"] = isoTimestamp();
 
-    // Defer emitEvent until the current synchronous stack unwinds.
-    // init_callback is invoked synchronously from inside chat_new() — which
-    // is itself called synchronously from initChat() — which runs inside
-    // QRO's method dispatch. The caller (daemon's core_service) holds a
-    // nested QEventLoop via QRemoteObjectPendingCall::waitForFinished.
-    // Emitting events synchronously here (re-entrantly from inside that
-    // nested loop) reorders QRO reply events so the reply for initChat
-    // never reaches the waiter — causing the 20s timeout described in
-    // daemon-rpc-investigation-handoff.md.
-    //
-    // Posting the emit through QCoreApplication's event loop with
-    // Qt::QueuedConnection makes it fire after the current QRO dispatch
-    // stack has fully unwound, restoring normal reply-event ordering.
-    const std::string payload = ev.dump();
-    QMetaObject::invokeMethod(
-        QCoreApplication::instance(),
-        [impl, payload]() { impl->emitEvent("chatInitResult", payload); },
-        Qt::QueuedConnection
-    );
+    deferredEmit(impl, "chatInitResult", ev.dump());
 }
 
 void ChatModuleImpl::start_callback(int callerRet, const char* msg, size_t len, void* userData)
@@ -92,7 +107,7 @@ void ChatModuleImpl::start_callback(int callerRet, const char* msg, size_t len, 
     ev["message"] = message;
     ev["timestamp"] = isoTimestamp();
 
-    impl->emitEvent("chatStartResult", ev.dump());
+    deferredEmit(impl, "chatStartResult", ev.dump());
 }
 
 void ChatModuleImpl::stop_callback(int callerRet, const char* msg, size_t len, void* userData)
@@ -113,7 +128,7 @@ void ChatModuleImpl::stop_callback(int callerRet, const char* msg, size_t len, v
     ev["message"] = message;
     ev["timestamp"] = isoTimestamp();
 
-    impl->emitEvent("chatStopResult", ev.dump());
+    deferredEmit(impl, "chatStopResult", ev.dump());
 }
 
 void ChatModuleImpl::destroy_callback(int callerRet, const char* msg, size_t len, void* userData)
@@ -134,7 +149,7 @@ void ChatModuleImpl::destroy_callback(int callerRet, const char* msg, size_t len
         ev["message"] = message;
         ev["timestamp"] = isoTimestamp();
 
-        impl->emitEvent("chatDestroyResult", ev.dump());
+        deferredEmit(impl, "chatDestroyResult", ev.dump());
     }
 }
 
@@ -171,7 +186,7 @@ void ChatModuleImpl::event_callback(int callerRet, const char* msg, size_t len, 
         ev["payload"] = message;
         ev["timestamp"] = isoTimestamp();
 
-        impl->emitEvent(eventName, ev.dump());
+        deferredEmit(impl, eventName.c_str(), ev.dump());
     }
 }
 
@@ -192,7 +207,7 @@ void ChatModuleImpl::get_id_callback(int callerRet, const char* msg, size_t len,
         ev["clientId"] = message;
         ev["timestamp"] = isoTimestamp();
 
-        impl->emitEvent("chatGetIdResult", ev.dump());
+        deferredEmit(impl, "chatGetIdResult", ev.dump());
     }
 }
 
@@ -213,7 +228,7 @@ void ChatModuleImpl::list_conversations_callback(int callerRet, const char* msg,
         ev["conversations"] = message;
         ev["timestamp"] = isoTimestamp();
 
-        impl->emitEvent("chatListConversationsResult", ev.dump());
+        deferredEmit(impl, "chatListConversationsResult", ev.dump());
     }
 }
 
@@ -234,7 +249,7 @@ void ChatModuleImpl::get_conversation_callback(int callerRet, const char* msg, s
         ev["conversation"] = message;
         ev["timestamp"] = isoTimestamp();
 
-        impl->emitEvent("chatGetConversationResult", ev.dump());
+        deferredEmit(impl, "chatGetConversationResult", ev.dump());
     }
 }
 
@@ -256,7 +271,7 @@ void ChatModuleImpl::new_private_conversation_callback(int callerRet, const char
     ev["conversation"] = conversationJson;
     ev["timestamp"] = isoTimestamp();
 
-    impl->emitEvent("chatNewPrivateConversationResult", ev.dump());
+    deferredEmit(impl, "chatNewPrivateConversationResult", ev.dump());
 }
 
 void ChatModuleImpl::send_message_callback(int callerRet, const char* msg, size_t len, void* userData)
@@ -278,7 +293,7 @@ void ChatModuleImpl::send_message_callback(int callerRet, const char* msg, size_
     ev["result"] = resultJson;
     ev["timestamp"] = isoTimestamp();
 
-    impl->emitEvent("chatSendMessageResult", ev.dump());
+    deferredEmit(impl, "chatSendMessageResult", ev.dump());
 }
 
 void ChatModuleImpl::get_identity_callback(int callerRet, const char* msg, size_t len, void* userData)
@@ -298,7 +313,7 @@ void ChatModuleImpl::get_identity_callback(int callerRet, const char* msg, size_
         ev["identity"] = message;
         ev["timestamp"] = isoTimestamp();
 
-        impl->emitEvent("chatGetIdentityResult", ev.dump());
+        deferredEmit(impl, "chatGetIdentityResult", ev.dump());
     }
 }
 
@@ -320,7 +335,7 @@ void ChatModuleImpl::create_intro_bundle_callback(int callerRet, const char* msg
     ev["introBundle"] = bundleStr;
     ev["timestamp"] = isoTimestamp();
 
-    impl->emitEvent("chatCreateIntroBundleResult", ev.dump());
+    deferredEmit(impl, "chatCreateIntroBundleResult", ev.dump());
 }
 
 // ============================================================================
