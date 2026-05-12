@@ -65,7 +65,10 @@ def test_returntrue_does_not_hang(_track_b_env_or_skip: tuple[str, Path]) -> Non
     ) as daemon:
         client = daemon.client()
 
-        load_result = client.load_module(MODULE, timeout=HARD_TIMEOUT_S)
+        # LogoscoreClient.load_module() uses client's default timeout (30s)
+        # — no per-call timeout kwarg. The bisect signal is on `call()`
+        # below; load_module is just setup.
+        load_result = client.load_module(MODULE)
         assert load_result.get("status") == "success", (
             f"load_module({MODULE}) failed: {load_result!r}"
         )
