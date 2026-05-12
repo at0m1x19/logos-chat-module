@@ -69,7 +69,8 @@ def test_returntrue_does_not_hang(_track_b_env_or_skip: tuple[str, Path]) -> Non
         # — no per-call timeout kwarg. The bisect signal is on `call()`
         # below; load_module is just setup.
         load_result = client.load_module(MODULE)
-        assert load_result.get("status") == "success", (
+        # Daemon returns status='ok' (not 'success') from load-module.
+        assert load_result.get("status") == "ok", (
             f"load_module({MODULE}) failed: {load_result!r}"
         )
 
